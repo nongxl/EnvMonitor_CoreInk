@@ -63,7 +63,7 @@ void chartSetZoomIndex(int zoomIdx, bool resetPan = true);
  * @brief 根据电源模式自适应设置默认图表缩放级别
  * - Realtime (3s)  -> 5m (索引 0)
  * - Balanced (1m)  -> 10m (索引 1)
- * - Eco ULP (10m)  -> 6h (索引 3)
+ * - Eco ULP (1h)   -> 6h (索引 3)
  * - On-Demand (G38)-> 5m (索引 0)
  */
 void chartApplyDefaultZoomForPowerMode(uint8_t powerMode);
@@ -82,6 +82,11 @@ ActivePage getActivePage();
  * @brief 渲染功耗模式选择悬浮菜单 (底部显示所选模式的简要说明，无按键提示)
  */
 void renderPowerMenuOverlay(uint8_t selectedIndex);
+
+/**
+ * @brief 渲染 Wi-Fi 网页热点配网专属界面 (包含二维码、SSID与IP地址)
+ */
+void renderWiFiPortalScreen(const char *ssid, const char *ip, const char *status = "Scan or connect");
 
 /**
  * @brief 渲染丘吉尔抽雪茄经典剪影开机画面 (消除 Wi-Fi 连接和启动过程中的黑屏)

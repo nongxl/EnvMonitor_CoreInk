@@ -9,6 +9,8 @@
 #include "ui_dashboard.h"
 #include "battery.h"
 #include "power_manager.h"
+#include "wifi_config_storage.h"
+#include "wifi_portal.h"
 
 // 计时与调度变量 (RTC 内存保持，深度休眠唤醒不丢失整点与每日时序)
 RTC_DATA_ATTR static int8_t s_lastHour = -1;
@@ -148,11 +150,19 @@ void setup() {
     // 4. 初始化电源管理器 (读取 NVS 功耗模式、设定 CPU 主频/采样率，并自适应匹配折线图缩放)
     initPowerManager();
 
-    // 5. Wi-Fi NTP 授时 (仅在冷启动首次开机时进行，休眠唤醒直接使用硬件 RTC，彻底消除等待与电量浪费)
+    // 5. Wi-Fi NTP 授时与配网 (仅在冷启动首次开机时进行，休眠唤醒直接使用硬件 RTC，彻底消除等待与电量浪费)
     if (!isWakeFromSleep) {
-        renderSplashScreen("Connecting Wi-Fi...");
-        syncNtpTime(8000);
-        delay(600); // 确保开机画面物理电荷泵驱动彻底沉淀，防止与仪表盘帧冲突
+        // 核心判定：若冷启动开机时长按了 G5 键，或者 NVS 中未保存过 Wi-Fi 凭证，自动进入扫码配网模式！
+        bool needSetup = (!hasSavedWiFiConfig()) || M5.BtnEXT.isPressed();
+        if (needSetup) {
+            Serial.println("[Boot] No saved Wi-Fi or G5 pressed -> Launching Captive Portal...");
+            startWiFiPortal(180000); // 3分钟超时退出保护
+            delay(500);
+        } else {
+            renderSplashScreen("Connecting Wi-Fi...");
+            syncNtpTime(6000); // 快速 6 秒超时保护，连不上直接继续走离线 RTC
+            delay(500); // 确保开机画面物理电荷泵驱动彻底沉淀，防止与仪表盘帧冲突
+        }
     } else {
         Serial.printf("[RTC Boot] Woke from deep sleep (cause=%d, rst=%d), skipping Wi-Fi NTP.\n",
                       (int)wakeCause, (int)rstReason);
@@ -290,9 +300,15 @@ void loop() {
             powerMenuHandleDown();
         }
         if (M5.BtnMID.wasPressed()) {
-            powerMenuHandleConfirm();
+            MenuAction action = powerMenuHandleConfirm();
             s_midPressStart = millis();
             s_midHandledLong = true; // 标记本次按下已由选单确认消费，按键释放时不触发图表切换
+
+            if (action == MENU_ACTION_WIFI_SETUP) {
+                Serial.println("[UI] Menu selected Wi-Fi Web Setup -> Launching Portal...");
+                startWiFiPortal(180000);
+            }
+
             char tStr[32];
             getTimeString(tStr, sizeof(tStr));
             EnvRecord rec = isSensorReady() ? getLatestEnvRecord() : EnvRecord();
@@ -368,7 +384,7 @@ void loop() {
     } else if (curMode == PWR_MODE_BALANCED) {
         sampleIntervalMs = 60000;
     } else if (curMode == PWR_MODE_ECO) {
-        sampleIntervalMs = 600000;
+        sampleIntervalMs = 3600000;
     } else if (curMode == PWR_MODE_MANUAL) {
         sampleIntervalMs = 0xFFFFFFFF; // 手动模式仅长按 G38 按需单次采样，不自动周期采样
     }
@@ -438,7 +454,7 @@ void loop() {
         renderCurrentPage(currentRec, timeStr, false);
         s_firstDataRendered = true;
     } else if (hasNewData) {
-        // 模式 1 (3秒) / 模式 2 (1分钟) / 模式 3 (10分钟)：新采样到达时即时刷新上屏
+        // 模式 1 (3秒) / 模式 2 (1分钟) / 模式 3 (1小时)：新采样到达时即时刷新上屏
         s_lastMinute = curTime.Minutes;
         renderCurrentPage(currentRec, timeStr, false);
     } else if (curTime.Minutes != s_lastMinute) {

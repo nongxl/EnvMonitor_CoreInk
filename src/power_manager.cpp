@@ -115,22 +115,32 @@ void closePowerMenu() {
     Serial.println("[Power] Power menu closed.");
 }
 
+static const uint8_t MENU_TOTAL_ITEMS = 5;
+
 void powerMenuHandleUp() {
     if (!s_menuOpen) return;
-    s_menuSelected = (s_menuSelected + PWR_MODE_COUNT - 1) % PWR_MODE_COUNT;
+    s_menuSelected = (s_menuSelected + MENU_TOTAL_ITEMS - 1) % MENU_TOTAL_ITEMS;
     renderPowerMenuOverlay(s_menuSelected);
 }
 
 void powerMenuHandleDown() {
     if (!s_menuOpen) return;
-    s_menuSelected = (s_menuSelected + 1) % PWR_MODE_COUNT;
+    s_menuSelected = (s_menuSelected + 1) % MENU_TOTAL_ITEMS;
     renderPowerMenuOverlay(s_menuSelected);
 }
 
-void powerMenuHandleConfirm() {
-    if (!s_menuOpen) return;
-    setPowerMode((PowerMode)s_menuSelected);
+MenuAction powerMenuHandleConfirm() {
+    if (!s_menuOpen) return MENU_ACTION_NONE;
+    MenuAction action = MENU_ACTION_NONE;
+
+    if (s_menuSelected < PWR_MODE_COUNT) {
+        setPowerMode((PowerMode)s_menuSelected);
+        action = MENU_ACTION_MODE_CHANGED;
+    } else if (s_menuSelected == 4) {
+        action = MENU_ACTION_WIFI_SETUP;
+    }
     closePowerMenu();
+    return action;
 }
 
 void renderPowerMenu() {
@@ -188,8 +198,8 @@ void executePowerSleep(bool forceSleep) {
                 break;
             }
 
-            // 无操作超过 30 秒或静默周期唤醒完成，立即进入 10 分钟 Deep-Sleep
-            Serial.println("[Power] Eco Mode: Entering 10-min Deep Sleep...");
+            // 无操作超过 30 秒或静默周期唤醒完成，立即进入 1 小时 Deep-Sleep
+            Serial.println("[Power] Eco Mode: Entering 1-hour Deep Sleep...");
             setInDeepSleepCycle(true);
             saveBsecState();
             flushStorageToNVS();
@@ -225,8 +235,8 @@ void executePowerSleep(bool forceSleep) {
             rtc_gpio_set_direction(GPIO_NUM_38, RTC_GPIO_MODE_INPUT_ONLY);
             esp_sleep_enable_ext0_wakeup((gpio_num_t)38, 0);
 
-            // 4. ESP32 内部 10 分钟定时唤醒 (600秒)
-            esp_sleep_enable_timer_wakeup(600ULL * 1000000ULL);
+            // 4. ESP32 内部 1 小时定时唤醒 (3600秒)
+            esp_sleep_enable_timer_wakeup(3600ULL * 1000000ULL);
             esp_deep_sleep_start();
             break;
         }

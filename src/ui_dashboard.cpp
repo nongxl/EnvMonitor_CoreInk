@@ -93,7 +93,7 @@ void chartApplyDefaultZoomForPowerMode(uint8_t powerMode) {
         case 1: // PWR_MODE_BALANCED: 1分钟采样，10m均衡查看近况
             defaultZoom = 1; // "10m"
             break;
-        case 2: // PWR_MODE_ECO: 10分钟休眠采样，6h呈现半天趋势宏观视图
+        case 2: // PWR_MODE_ECO: 1小时休眠采样，6h呈现半天趋势宏观视图
             defaultZoom = 3; // "6h"
             break;
         case 3: // PWR_MODE_MANUAL (On-Demand): 每次按键测1次，5m观察当次测量
@@ -790,32 +790,33 @@ void renderPowerMenuOverlay(uint8_t selectedIndex) {
         return;
     }
 
-    // 绘制居中悬浮白色对话框 (X: 8, Y: 18, W: 184, H: 164)
-    s_sprite.fillRect(8, 18, 184, 164, TFT_WHITE);
-    s_sprite.drawRect(8, 18, 184, 164, TFT_BLACK);
-    s_sprite.drawRect(10, 20, 180, 160, TFT_BLACK);
+    // 绘制居中悬浮白色对话框 (X: 8, Y: 14, W: 184, H: 172)
+    s_sprite.fillRect(8, 14, 184, 172, TFT_WHITE);
+    s_sprite.drawRect(8, 14, 184, 172, TFT_BLACK);
+    s_sprite.drawRect(10, 16, 180, 168, TFT_BLACK);
 
     // 标题居中
     s_sprite.setTextSize(1);
     s_sprite.setTextColor(TFT_BLACK, TFT_WHITE);
-    const char *title = "SELECT POWER MODE";
+    const char *title = "SYSTEM & POWER MENU";
     int tw = s_sprite.textWidth(title);
-    s_sprite.drawString((180 - tw) / 2, 25, title);
-    s_sprite.drawFastHLine(10, 39, 180, TFT_BLACK);
+    s_sprite.drawString((180 - tw) / 2, 21, title);
+    s_sprite.drawFastHLine(10, 34, 180, TFT_BLACK);
 
-    // 4 项模式列表
-    const char *options[4] = {
+    // 5 项菜单列表
+    const char *options[5] = {
         "1. Realtime  (3s)",
         "2. Balanced  (1m)",
-        "3. Eco ULP   (10m)",
-        "4. On-Demand (G38)"
+        "3. Eco ULP   (1h)",
+        "4. On-Demand (G38)",
+        "5. Wi-Fi Web Setup"
     };
 
-    for (int i = 0; i < 4; ++i) {
-        int itemY = 46 + i * 18;
+    for (int i = 0; i < 5; ++i) {
+        int itemY = 38 + i * 16;
         if (i == selectedIndex) {
             // 反色高亮条
-            s_sprite.fillRect(14, itemY - 2, 172, 16, TFT_BLACK);
+            s_sprite.fillRect(14, itemY - 1, 172, 15, TFT_BLACK);
             s_sprite.setTextColor(TFT_WHITE, TFT_BLACK);
             s_sprite.drawString(20, itemY, options[i]);
             s_sprite.setTextColor(TFT_BLACK, TFT_WHITE);
@@ -824,10 +825,10 @@ void renderPowerMenuOverlay(uint8_t selectedIndex) {
         }
     }
 
-    // 分割线 (下方为模式简要说明，绝无按键提示)
+    // 分割线 (下方为模式简要说明，无按键提示)
     s_sprite.drawFastHLine(10, 120, 180, TFT_BLACK);
 
-    const char *desc[4][3] = {
+    const char *desc[5][3] = {
         {
             "240MHz Active CPU",
             "Continuous 3s sample",
@@ -839,7 +840,7 @@ void renderPowerMenuOverlay(uint8_t selectedIndex) {
             "Balanced daily monitor"
         },
         {
-            "10-min Deep Sleep RTC",
+            "1-hr Deep Sleep RTC",
             "Periodic data logging",
             "For cigar humidor box"
         },
@@ -847,15 +848,66 @@ void renderPowerMenuOverlay(uint8_t selectedIndex) {
             "Full Deep Sleep idle",
             "Wake on key, test 1x",
             "Standby for months+"
+        },
+        {
+            "AP: CoreInk-Setup",
+            "http://192.168.4.1",
+            "Scan QR or Setup Web"
         }
     };
 
-    uint8_t sel = (selectedIndex < 4) ? selectedIndex : 0;
+    uint8_t sel = (selectedIndex < 5) ? selectedIndex : 0;
     s_sprite.drawString(16, 126, desc[sel][0]);
     s_sprite.drawString(16, 140, desc[sel][1]);
     s_sprite.drawString(16, 154, desc[sel][2]);
 
     M5.M5Ink.setEpdMode(epd_mode_t::epd_fast);
+    s_sprite.pushSprite();
+}
+
+void renderWiFiPortalScreen(const char *ssid, const char *ip, const char *status) {
+    if (!s_spriteCreated) {
+        initDashboard();
+    }
+
+    s_sprite.fillScreen(TFT_WHITE);
+    s_sprite.setTextSize(1);
+
+    // 1. 顶部标题栏
+    s_sprite.fillRect(0, 0, 200, 22, TFT_BLACK);
+    s_sprite.setTextColor(TFT_WHITE, TFT_BLACK);
+    const char *hdr = "WI-FI SETUP PORTAL";
+    int hw = s_sprite.textWidth(hdr);
+    s_sprite.drawString((200 - hw) / 2, 5, hdr);
+    s_sprite.setTextColor(TFT_BLACK, TFT_WHITE);
+
+    // 2. 居中绘制快速连接热点的 Wi-Fi 二维码 (WIFI:S:ssid;T:nopass;;)
+    char qrBuffer[96];
+    snprintf(qrBuffer, sizeof(qrBuffer), "WIFI:S:%s;T:nopass;;", ssid ? ssid : "CoreInk-Setup");
+    s_sprite.qrcode(qrBuffer, 56, 25, 88, 3);
+
+    // 3. 说明与引导：将网址独立为单行，保证清晰完整显示不被截断
+    s_sprite.drawFastHLine(10, 116, 180, TFT_BLACK);
+    s_sprite.drawString(14, 120, "1. Scan QR or Join AP:");
+    char ssidBuf[48];
+    snprintf(ssidBuf, sizeof(ssidBuf), "   SSID: %s", ssid ? ssid : "CoreInk-Setup");
+    s_sprite.drawString(14, 132, ssidBuf);
+
+    s_sprite.drawString(14, 145, "2. Open Web Browser:");
+    char ipBuf[48];
+    snprintf(ipBuf, sizeof(ipBuf), "   http://%s", ip ? ip : "192.168.4.1");
+    s_sprite.drawString(14, 158, ipBuf);
+
+    // 4. 底部状态与操作说明
+    s_sprite.drawFastHLine(10, 172, 180, TFT_BLACK);
+    if (status && status[0]) {
+        s_sprite.drawString(14, 178, status);
+    } else {
+        s_sprite.drawString(14, 178, "Press G5(EXT) to cancel");
+    }
+
+    // 5. 全刷清晰上屏
+    M5.M5Ink.setEpdMode(epd_mode_t::epd_quality);
     s_sprite.pushSprite();
 }
 

@@ -11,3 +11,6 @@ docs
 # 隐私配置文件（保护 Wi-Fi 密码与网络凭证）
 src/config.h
 include/config.h
+
+# 固件打包产物
+dist/
